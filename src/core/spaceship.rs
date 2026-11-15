@@ -12,7 +12,7 @@ use crate::{
     types::{AppResult, Tick},
 };
 use rand::seq::IteratorRandom;
-use rand_chacha::ChaCha8Rng;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::hash::Hash;
 use strum::IntoEnumIterator;
@@ -94,7 +94,7 @@ impl Spaceship {
         }
     }
 
-    pub fn random(rng: &mut ChaCha8Rng) -> Self {
+    pub fn random(rng: &mut impl Rng) -> Self {
         let style = SpaceshipStyle::iter()
             .choose(rng)
             .expect("There should be one available style.");
@@ -461,7 +461,7 @@ mod tests {
         let planet_ids = world.planets.keys().collect_vec();
         let from = planet_ids[0].clone();
         let to = planet_ids[1].clone();
-        let mut team = Team::random(None).with_home_planet(from);
+        let mut team = Team::random(&mut rand::rng()).with_home_planet(from);
         team.spaceship = spaceship;
         team.current_location = TeamLocation::Travelling {
             from,

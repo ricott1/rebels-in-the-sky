@@ -17,8 +17,6 @@ use libp2p::core::ConnectedPoint;
 use libp2p::gossipsub::TopicHash;
 use libp2p::{gossipsub::Message, Multiaddr, PeerId};
 use rand::seq::SliceRandom;
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
 
 #[derive(Debug, Clone)]
 pub enum NetworkCallback {
@@ -1037,7 +1035,7 @@ impl NetworkCallback {
                         && own_team.autonomous_strategy.challenge_network
                         && average_tiredness <= MAX_AVG_TIREDNESS_PER_AUTO_GAME
                     {
-                        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+                        let rng = &mut rand::rng();
                         own_team.player_ids.shuffle(rng);
                         app.network_handler
                             .accept_challenge(&app.world, challenge.clone())?;

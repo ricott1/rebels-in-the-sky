@@ -258,7 +258,7 @@ impl TeamInGame {
 
         let mut players = PlayerMap::new();
         for _ in 0..MAX_PLAYERS_PER_GAME {
-            let player = Player::default().randomize(None);
+            let player = Player::default().randomize(&mut rand::rng());
             players.insert(player.id, player);
         }
 
@@ -663,7 +663,7 @@ fn test_roll() {
         }
     }
     let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
-    let mut player = Player::default().randomize(Some(rng));
+    let mut player = Player::default().randomize(rng);
 
     print_player_rolls(&player, rng);
 

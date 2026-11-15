@@ -22,9 +22,8 @@ use crate::{app_version, ui::PopupMessage};
 use anyhow::anyhow;
 use rand::{
     seq::{IndexedRandom, IteratorRandom},
-    RngExt, SeedableRng,
+    RngExt,
 };
-use rand_chacha::ChaCha8Rng;
 use ratatui::crossterm::event::{KeyCode, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 use std::collections::HashMap;
@@ -663,27 +662,18 @@ impl UiCallback {
                 return Err(anyhow!("{} is too tired", team.name));
             }
             let own_team_id = app.world.own_team_id;
-            let (home_team_in_game, away_team_in_game) =
-                match ChaCha8Rng::from_rng(&mut rand::rng()).random_range(0..=1) {
-                    0 => (
-                        TeamInGame::from_team_id(
-                            &own_team_id,
-                            &app.world.teams,
-                            &app.world.players,
-                        )?,
-                        TeamInGame::from_team_id(&team_id, &app.world.teams, &app.world.players)?,
-                    ),
+            let (home_team_in_game, away_team_in_game) = match rand::rng().random_range(0..=1) {
+                0 => (
+                    TeamInGame::from_team_id(&own_team_id, &app.world.teams, &app.world.players)?,
+                    TeamInGame::from_team_id(&team_id, &app.world.teams, &app.world.players)?,
+                ),
 
-                    1 => (
-                        TeamInGame::from_team_id(&team_id, &app.world.teams, &app.world.players)?,
-                        TeamInGame::from_team_id(
-                            &own_team_id,
-                            &app.world.teams,
-                            &app.world.players,
-                        )?,
-                    ),
-                    _ => unreachable!(),
-                };
+                1 => (
+                    TeamInGame::from_team_id(&team_id, &app.world.teams, &app.world.players)?,
+                    TeamInGame::from_team_id(&own_team_id, &app.world.teams, &app.world.players)?,
+                ),
+                _ => unreachable!(),
+            };
 
             let game_id = app
                 .world
@@ -1839,7 +1829,7 @@ impl UiCallback {
                 let mut player = app.world.players.get_or_err(player_id)?.clone();
                 player.can_drink(&app.world.teams)?;
 
-                let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+                let rng = &mut rand::rng();
                 let got_drunk = player.drink(rng);
 
                 let mut team = app

@@ -732,7 +732,7 @@ mod tests {
 
     #[test]
     fn test_tournament_error_registrations_closed() -> AppResult<()> {
-        let mut organizer = Team::random(None);
+        let mut organizer = Team::random(&mut rand::rng());
         let planet_id = PlanetId::default();
         let mut cove = crate::core::SpaceCove::under_construction(planet_id);
         cove.finish_contruction();
@@ -752,7 +752,7 @@ mod tests {
 
         let mut players = PlayerMap::new();
         for _ in 0..MAX_PLAYERS_PER_GAME {
-            let player = Player::default().randomize(None);
+            let player = Player::default().randomize(&mut rand::rng());
             players.insert(player.id, player);
         }
 
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn test_tournament_error_wrong_location() -> AppResult<()> {
-        let mut organizer = Team::random(None);
+        let mut organizer = Team::random(&mut rand::rng());
         let planet_id = PlanetId::default();
         let mut cove = crate::core::SpaceCove::under_construction(planet_id);
         cove.finish_contruction();
@@ -779,7 +779,7 @@ mod tests {
 
         let mut players = PlayerMap::new();
         for _ in 0..MAX_PLAYERS_PER_GAME {
-            let player = Player::default().randomize(None);
+            let player = Player::default().randomize(&mut rand::rng());
             players.insert(player.id, player);
         }
 
@@ -1273,7 +1273,7 @@ mod tests {
     #[test]
     fn test_confirmed_team_is_stored_once() -> AppResult<()> {
         let planet_id = PlanetId::default();
-        let mut organizer = Team::random(None);
+        let mut organizer = Team::random(&mut rand::rng());
         organizer.current_location = TeamLocation::OnPlanet { planet_id };
         let mut tournament = Tournament::new(&organizer, TournamentType::Cup)?;
         let players = TeamInGame::test().players;

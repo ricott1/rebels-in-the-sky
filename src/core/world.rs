@@ -34,7 +34,7 @@ use anyhow::anyhow;
 use itertools::Itertools;
 use libp2p::PeerId;
 use rand::seq::{IteratorRandom, SliceRandom};
-use rand::{RngExt, SeedableRng};
+use rand::{Rng, RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use rand_distr::weighted::WeightedIndex;
 use rand_distr::Distribution;
@@ -204,12 +204,12 @@ impl World {
 
     pub fn generate_random_team(
         &mut self,
-        rng: &mut ChaCha8Rng,
+        rng: &mut impl Rng,
         home_planet_id: PlanetId,
         team_name: String,
         ship_name: String,
     ) -> AppResult<TeamId> {
-        let team = Team::random(Some(rng))
+        let team = Team::random(rng)
             .with_name(team_name)
             .with_spaceship_name(ship_name)
             .with_home_planet(home_planet_id)
@@ -356,7 +356,7 @@ impl World {
 
     fn generate_random_pirate(
         &mut self,
-        rng: &mut ChaCha8Rng,
+        rng: &mut impl Rng,
         population: Population,
         home_planet_id: PlanetId,
         position: Option<GamePosition>,
@@ -377,7 +377,7 @@ impl World {
             build_player = build_player.with_extra_potential(v);
         }
 
-        let player = build_player.randomize(Some(rng));
+        let player = build_player.randomize(rng);
 
         let player_id = player.id;
         self.players_scouting.insert(
@@ -1728,7 +1728,7 @@ impl World {
         bonus: f32,
         planet: &Planet,
     ) -> AppResult<ResourceMap> {
-        let mut rng = ChaCha8Rng::from_rng(&mut rand::rng());
+        let mut rng = rand::rng();
         let mut resources = HashMap::new();
 
         for (&resource, &amount) in planet.resources.iter() {
@@ -1750,7 +1750,7 @@ impl World {
         planet: &Planet,
         duration: Tick,
     ) -> AppResult<Vec<PlayerId>> {
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let mut free_pirates = vec![];
 
         let duration_bonus = (duration as f32 / HOURS as f32).powf(1.3);
@@ -2586,7 +2586,7 @@ impl World {
                     let mut around_planet = self.planets.get_or_err(&around)?.clone();
                     team.current_location = TeamLocation::OnPlanet { planet_id: around };
 
-                    let mut rng = ChaCha8Rng::from_rng(&mut rand::rng());
+                    let mut rng = rand::rng();
 
                     // If team has already MAX_NUM_ASTEROID_PER_TEAM, it cannot find another one.
                     // Finding asteroids becomes progressively more difficult.
@@ -2727,7 +2727,7 @@ impl World {
     }
 
     fn tick_pirates_drinking(&mut self) -> AppResult<Vec<UiCallback>> {
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let mut callbacks = vec![];
         let teams = self
             .teams
@@ -2838,7 +2838,7 @@ impl World {
                     Team::best_position_assignment(pirates, team.game_position_fluidity);
             }
 
-            let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+            let rng = &mut rand::rng();
             team.game_tactic = Tactic::random(rng);
         }
 
@@ -3114,7 +3114,7 @@ impl World {
     }
 
     fn tick_players_update(&mut self) {
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         for (_, player) in self.players.iter_mut() {
             //TODO: once we remove local teams, we can remove this loop and only apply to own_team
             if player.peer_id.is_some() {
@@ -3226,7 +3226,7 @@ impl World {
     }
 
     fn tick_space_coves(&mut self) -> AppResult<()> {
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         for (_, team) in self.teams.iter_mut() {
             //TODO: once we remove local teams, we can remove this loop and only apply to own_team
             if team.peer_id.is_some() {
@@ -3297,7 +3297,7 @@ impl World {
                 continue;
             }
 
-            let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+            let rng = &mut rand::rng();
             let Some(satisfaction) = player.team_satisfaction() else {
                 continue;
             };
@@ -3369,7 +3369,7 @@ impl World {
                 continue;
             }
 
-            let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+            let rng = &mut rand::rng();
             if player.info.relative_age() > MIN_RELATIVE_RETIREMENT_AGE {
                 // Add extra check to avoid running rng call unnecessarily.
                 if player.info.relative_age() > rng.random_range(MIN_RELATIVE_RETIREMENT_AGE..1.0) {
@@ -3427,7 +3427,7 @@ impl World {
     }
 
     fn generate_random_games(&mut self, num_games: usize) -> AppResult<()> {
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
 
         // Phase 1: collect one matchup per eligible planet (immutable reads only).
         let mut matchups: Vec<(TeamId, TeamId)> = vec![];
@@ -3839,7 +3839,7 @@ mod test {
     #[test]
     fn test_exploration_result() -> AppResult<()> {
         let mut world = World::new(None);
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let jupiter_id = uuid!("71a43700-0000-0000-0002-000000000002");
         let planet = world.planets.get(&jupiter_id).unwrap().clone();
         println!(
@@ -3918,7 +3918,7 @@ mod test {
     #[test]
     fn test_exploration_result_capping() -> AppResult<()> {
         let mut world = World::new(None);
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let jupiter_id = uuid!("71a43700-0000-0000-0002-000000000002");
         let planet = world.planets.get(&jupiter_id).unwrap().clone();
         println!(
@@ -4008,7 +4008,7 @@ mod test {
         let mut app = App::test_default()?;
         app.new_world();
 
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let planet = PLANET_DATA[0].clone();
         let team_id =
             app.world
@@ -4095,7 +4095,7 @@ mod test {
         let mut app = App::test_default()?;
         app.new_world();
 
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let planet = PLANET_DATA[0].clone();
         let home_id =
             app.world

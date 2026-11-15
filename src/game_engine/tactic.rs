@@ -1,5 +1,6 @@
 use super::action::Action;
 use rand::seq::IteratorRandom;
+use rand::Rng;
 use rand_chacha::ChaCha8Rng;
 use rand_distr::{weighted::WeightedIndex, Distribution};
 use serde_repr::{Deserialize_repr, Serialize_repr};
@@ -29,7 +30,7 @@ impl Display for Tactic {
 }
 
 impl Tactic {
-    pub fn random(rng: &mut ChaCha8Rng) -> Self {
+    pub fn random(rng: &mut impl Rng) -> Self {
         Self::iter()
             .choose_stable(rng)
             .expect("There should be at least a tactic")

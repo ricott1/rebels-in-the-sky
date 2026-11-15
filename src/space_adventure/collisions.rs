@@ -7,8 +7,7 @@ use super::{
 use crate::types::AppResult;
 use glam::{I16Vec2, Vec2};
 use image::{Pixel, Rgba};
-use rand::{RngExt, SeedableRng};
-use rand_chacha::ChaCha8Rng;
+use rand::RngExt;
 use std::{
     collections::{
         hash_map::{Iter, Keys, Values},
@@ -267,7 +266,7 @@ fn get_collision_callbacks(
             get_collision_callbacks(other, one, collision_point, deltatime)?
         }
         (ColliderType::Projectile { .. }, ColliderType::Asteroid) => {
-            let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+            let rng = &mut rand::rng();
             let particle_velocity = one.velocity().as_vec2() * rng.random_range(0.1..=0.15)
                 + Vec2::Y * rng.random_range(-1.0..=1.0) * 12.0;
             vec![
@@ -302,7 +301,7 @@ fn get_collision_callbacks(
             ColliderType::Spaceship,
         ) => {
             if shot_by != other.id() && !(by_player && other.as_spaceship()?.is_player()) {
-                let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+                let rng = &mut rand::rng();
                 vec![
                     SpaceCallback::DestroyEntity { id: one.id() },
                     SpaceCallback::GenerateParticle {
@@ -343,7 +342,7 @@ fn get_collision_callbacks(
             {
                 vec![]
             } else {
-                let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+                let rng = &mut rand::rng();
                 vec![
                     SpaceCallback::DestroyEntity { id: one.id() },
                     SpaceCallback::GenerateParticle {

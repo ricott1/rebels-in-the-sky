@@ -13,8 +13,6 @@ use crate::AudioPlayerState;
 use crate::{core::world::World, store::save_game_exists};
 use core::fmt::Debug;
 use rand::seq::IndexedRandom;
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
 use ratatui::crossterm;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Margin;
@@ -113,7 +111,7 @@ impl SplashScreen {
         selection_text.push("Quit".to_string());
 
         let quote = QUOTES
-            .choose(&mut ChaCha8Rng::from_rng(&mut rand::rng()))
+            .choose(&mut rand::rng())
             .expect("There should be a quote");
         let index = if can_load_world { 0 } else { 1 };
         let title = big_text(&TITLE);
@@ -331,7 +329,7 @@ impl Screen for SplashScreen {
             },
             KeyCode::Char('r') => {
                 self.quote = QUOTES
-                    .choose(&mut ChaCha8Rng::from_rng(&mut rand::rng()))
+                    .choose(&mut rand::rng())
                     .expect("There should be a quote");
             }
 

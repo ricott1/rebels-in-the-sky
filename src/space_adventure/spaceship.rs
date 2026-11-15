@@ -17,8 +17,7 @@ use glam::{I16Vec2, Vec2};
 use image::imageops::{rotate270, rotate90};
 use image::{Pixel, Rgba, RgbaImage};
 use rand::seq::IndexedRandom;
-use rand::{RngExt, SeedableRng};
-use rand_chacha::ChaCha8Rng;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -184,7 +183,7 @@ impl Body for SpaceshipEntity {
         self.previous_position = self.position;
 
         let mut callbacks = vec![];
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
 
         // Generate fire particle if ship is damaged
         for _ in self.current_durability as usize..(0.5 * self.max_durability) as usize {

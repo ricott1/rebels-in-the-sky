@@ -153,7 +153,7 @@ mod tests {
     fn test_conditions_not_met_multikulti() -> AppResult<()> {
         let app = &mut App::test_default()?;
 
-        let mut team = Team::random(None);
+        let mut team = Team::random(&mut rand::rng());
         let team_id = team.id;
         team.add_resource(Resource::SATOSHI, 1_000_000)?;
         assert!(team.player_ids.len() == 0);
@@ -205,7 +205,7 @@ mod tests {
     fn test_conditions_met_multikulti() -> AppResult<()> {
         let app = &mut App::test_default()?;
 
-        let mut team = Team::random(None);
+        let mut team = Team::random(&mut rand::rng());
         let team_id = team.id;
         team.add_resource(Resource::SATOSHI, 1_000_000)?;
         assert!(team.player_ids.len() == 0);
@@ -253,7 +253,7 @@ mod tests {
     fn test_conditions_met_galactic() -> AppResult<()> {
         let app = &mut App::test_default()?;
 
-        let mut team = Team::random(None);
+        let mut team = Team::random(&mut rand::rng());
 
         let parent_planets = app
             .world

@@ -10,8 +10,7 @@ use super::{
 };
 use glam::{I16Vec2, Vec2};
 use image::Rgba;
-use rand::{RngExt, SeedableRng};
-use rand_chacha::ChaCha8Rng;
+use rand::RngExt;
 
 #[derive(Debug, Clone, Copy)]
 pub enum SpaceCallback {
@@ -244,7 +243,7 @@ impl SpaceCallback {
                     }
 
                     let y_distance = (target_position.y - entity_position.y).abs();
-                    let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+                    let rng = &mut rand::rng();
 
                     if let Ok(spaceship) = entity.as_spaceship_mut() {
                         if y_distance > 4 {

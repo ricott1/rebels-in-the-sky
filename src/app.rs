@@ -16,8 +16,6 @@ use crate::{
 };
 use libp2p::identity::Keypair;
 use libp2p::swarm::SwarmEvent;
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
 use ratatui::crossterm;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use std::time::{Duration, Instant};
@@ -159,7 +157,7 @@ impl App {
             .next()
             .expect("There should be at elast one planet");
         app.world.own_team_id = app.world.generate_random_team(
-            &mut ChaCha8Rng::from_rng(&mut rand::rng()),
+            &mut rand::rng(),
             home_planet_id,
             "own team".into(),
             "ship_name".into(),

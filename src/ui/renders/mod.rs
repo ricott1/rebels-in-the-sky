@@ -2239,7 +2239,7 @@ mod tests {
 
     #[test]
     fn test_storage_spans() -> AppResult<()> {
-        let mut team = Team::random(None);
+        let mut team = Team::random(&mut rand::rng());
         team.spaceship = SpaceshipPrefab::Bresci.spaceship();
 
         let bars_length = BARS_LENGTH;

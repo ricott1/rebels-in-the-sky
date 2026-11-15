@@ -1,7 +1,7 @@
 use super::constants::*;
 use crate::core::UpgradeableElement;
 use rand::seq::IteratorRandom;
-use rand_chacha::ChaCha8Rng;
+use rand::Rng;
 use serde_repr::{Deserialize_repr, Serialize_repr};
 use std::{
     fmt::{Debug, Display},
@@ -18,7 +18,7 @@ pub enum SpaceshipStyle {
 }
 
 pub trait SpaceshipComponent: Clone + Copy + Debug + PartialEq + UpgradeableElement {
-    fn random_for(rng: &mut ChaCha8Rng, style: SpaceshipStyle) -> Self;
+    fn random_for(rng: &mut impl Rng, style: SpaceshipStyle) -> Self;
     fn crew_capacity(&self) -> u8;
     fn storage_capacity(&self) -> u32;
     fn fuel_capacity(&self) -> u32;
@@ -59,7 +59,7 @@ impl ChargeUnit {
 }
 
 impl SpaceshipComponent for ChargeUnit {
-    fn random_for(rng: &mut ChaCha8Rng, _style: SpaceshipStyle) -> Self {
+    fn random_for(rng: &mut impl Rng, _style: SpaceshipStyle) -> Self {
         Self::iter()
             .choose(rng)
             .expect("There should be one possible selection")
@@ -142,7 +142,7 @@ impl Hull {
 }
 
 impl SpaceshipComponent for Hull {
-    fn random_for(rng: &mut ChaCha8Rng, style: SpaceshipStyle) -> Self {
+    fn random_for(rng: &mut impl Rng, style: SpaceshipStyle) -> Self {
         match style {
             SpaceshipStyle::Jester => vec![Self::JesterStandard],
             SpaceshipStyle::Pincher => vec![Self::PincherStandard, Self::PincherLarge],
@@ -267,7 +267,7 @@ impl Display for Engine {
 }
 
 impl SpaceshipComponent for Engine {
-    fn random_for(rng: &mut ChaCha8Rng, style: SpaceshipStyle) -> Self {
+    fn random_for(rng: &mut impl Rng, style: SpaceshipStyle) -> Self {
         match style {
             SpaceshipStyle::Jester => vec![Self::JesterDouble, Self::JesterQuadruple],
             SpaceshipStyle::Pincher => vec![
@@ -391,7 +391,7 @@ impl Shield {
 }
 
 impl SpaceshipComponent for Shield {
-    fn random_for(rng: &mut ChaCha8Rng, _style: SpaceshipStyle) -> Self {
+    fn random_for(rng: &mut impl Rng, _style: SpaceshipStyle) -> Self {
         Self::iter()
             .choose(rng)
             .expect("There should be one possible selection")
@@ -466,7 +466,7 @@ impl Display for Shooter {
 }
 
 impl SpaceshipComponent for Shooter {
-    fn random_for(rng: &mut ChaCha8Rng, style: SpaceshipStyle) -> Self {
+    fn random_for(rng: &mut impl Rng, style: SpaceshipStyle) -> Self {
         match style {
             SpaceshipStyle::Jester => {
                 vec![Self::JesterNone, Self::JesterDouble, Self::JesterQuadruple]
@@ -594,7 +594,7 @@ impl Display for Storage {
 }
 
 impl SpaceshipComponent for Storage {
-    fn random_for(rng: &mut ChaCha8Rng, style: SpaceshipStyle) -> Self {
+    fn random_for(rng: &mut impl Rng, style: SpaceshipStyle) -> Self {
         match style {
             SpaceshipStyle::Jester => vec![Self::JesterNone, Self::JesterSingle],
             SpaceshipStyle::Pincher => vec![Self::PincherNone, Self::PincherSingle],

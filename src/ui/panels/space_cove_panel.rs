@@ -1312,7 +1312,7 @@ mod tests {
         for population in Population::iter() {
             let player = Player::default()
                 .with_population(population)
-                .randomize(Some(&mut *rng));
+                .randomize(&mut *rng);
             pirate_frames.push(player.compose_image()?[0].clone());
         }
 

@@ -24,8 +24,6 @@ use core::fmt::Debug;
 use core::panic;
 use itertools::Itertools;
 use rand::seq::SliceRandom;
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::style::Styled;
 use ratatui::text::Line;
@@ -141,7 +139,7 @@ impl NewTeamScreen {
                 .border_style(UiStyle::UNSELECTABLE)
                 .title("Spaceship name"),
         );
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let mut color_presets = ColorPreset::iter().collect_vec();
         color_presets.shuffle(rng);
         let red_color_preset = color_presets[0];

@@ -1491,8 +1491,6 @@ mod tests {
         gossipsub::{IdentTopic, Message},
         PeerId,
     };
-    use rand::SeedableRng;
-    use rand_chacha::ChaCha8Rng;
 
     fn deliver_tournament(app: &mut App, tournament: &Tournament) -> AppResult<Option<String>> {
         deliver(
@@ -1820,7 +1818,7 @@ mod tests {
     #[test]
     fn test_send_own_team() -> AppResult<()> {
         let mut world = World::new(None);
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let home_planet = world.planets.keys().next().unwrap().clone();
         let team_name = "Testen".to_string();
         let ship_name = "Tosten".to_string();

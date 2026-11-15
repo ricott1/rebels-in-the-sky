@@ -10,7 +10,7 @@ use crate::types::AppResult;
 use image::imageops::crop_imm;
 use image::RgbaImage;
 use rand::seq::IteratorRandom;
-use rand::{RngExt, SeedableRng};
+use rand::{Rng, RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde;
 use serde::{Deserialize, Serialize};
@@ -57,7 +57,7 @@ impl PlayerImage {
         size
     }
 
-    pub fn from_info(info: &InfoStats, rng: &mut ChaCha8Rng) -> Self {
+    pub fn from_info(info: &InfoStats, rng: &mut impl Rng) -> Self {
         let body = match info.population {
             Population::Polpett => BodyImage::Polpett,
             Population::Pupparoll => BodyImage::Pupparoll,
@@ -310,7 +310,7 @@ impl PlayerImage {
         self.hat = hat;
     }
 
-    pub fn set_wooden_leg(&mut self, rng: &mut ChaCha8Rng) {
+    pub fn set_wooden_leg(&mut self, rng: &mut impl Rng) {
         self.wooden_leg = match rng.random_range(0..=1) {
             0 => Some(WoodenLegImage::Left),
             1 => Some(WoodenLegImage::Right),
@@ -318,7 +318,7 @@ impl PlayerImage {
         };
     }
 
-    pub fn set_eye_patch(&mut self, rng: &mut ChaCha8Rng, population: Population) {
+    pub fn set_eye_patch(&mut self, rng: &mut impl Rng, population: Population) {
         self.eye_patch = match population {
             Population::Galdari => match rng.random_range(0..=2) {
                 0 => Some(EyePatchImage::LeftLow),
@@ -355,7 +355,7 @@ impl PlayerImage {
         };
     }
 
-    pub fn set_hook(&mut self, rng: &mut ChaCha8Rng, population: Population) {
+    pub fn set_hook(&mut self, rng: &mut impl Rng, population: Population) {
         self.hook = if population == Population::Pupparoll {
             match rng.random_range(0..=1) {
                 0 => Some(HookImage::LeftPupparoll),
@@ -686,7 +686,7 @@ mod tests {
             for i in 0..n {
                 let mut player = Player::default()
                     .with_population(population)
-                    .randomize(None);
+                    .randomize(&mut rand::rng());
 
                 let crew_role = match i {
                     0 => CrewRole::Captain,
