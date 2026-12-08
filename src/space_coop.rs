@@ -228,7 +228,8 @@ impl App {
                                 | RejectReason::Closed
                                 | RejectReason::NotRunning
                         ) {
-                            self.world.mark_adventure_unjoinable(guest.host_team_id());
+                            self.world
+                                .set_adventure_joinable(guest.host_team_id(), false);
                         }
                     }
                     self.ui.push_popup(PopupMessage::error(format!(
@@ -263,7 +264,8 @@ impl App {
             _ => false,
         };
         if self.world.space_adventure.is_some() {
-            self.world.set_space_adventure_joinable(joinable)?;
+            self.world
+                .set_adventure_joinable(self.world.own_team_id, joinable);
         }
         Ok(())
     }

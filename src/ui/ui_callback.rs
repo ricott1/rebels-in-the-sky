@@ -2683,7 +2683,8 @@ mod test {
         app.world.start_space_adventure()?;
         app.world.dirty_network = false;
 
-        app.world.set_space_adventure_joinable(true)?;
+        app.world
+            .set_adventure_joinable(app.world.own_team_id, true);
         assert!(app.world.dirty_network);
         assert!(matches!(
             app.world.get_own_team()?.current_location,
@@ -2691,7 +2692,8 @@ mod test {
         ));
 
         app.world.dirty_network = false;
-        app.world.set_space_adventure_joinable(true)?;
+        app.world
+            .set_adventure_joinable(app.world.own_team_id, true);
         assert!(!app.world.dirty_network);
         Ok(())
     }

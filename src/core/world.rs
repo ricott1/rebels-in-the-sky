@@ -1059,33 +1059,24 @@ impl World {
         }
     }
 
-    fn set_adventure_joinable(&mut self, team_id: TeamId, joinable: bool) -> bool {
-        match self
+    pub fn set_adventure_joinable(&mut self, team_id: TeamId, joinable: bool) {
+        let Some(TeamLocation::OnSpaceAdventure {
+            joinable: current, ..
+        }) = self
             .teams
             .get_mut(&team_id)
             .map(|t| &mut t.current_location)
-        {
-            Some(TeamLocation::OnSpaceAdventure {
-                joinable: current, ..
-            }) if *current != joinable => {
-                *current = joinable;
-                true
-            }
-            _ => false,
+        else {
+            return;
+        };
+        if *current == joinable {
+            return;
         }
-    }
-
-    pub fn set_space_adventure_joinable(&mut self, joinable: bool) -> AppResult<()> {
-        if self.set_adventure_joinable(self.own_team_id, joinable) {
+        *current = joinable;
+        self.dirty_ui = true;
+        if team_id == self.own_team_id {
             self.dirty = true;
             self.dirty_network = true;
-        }
-        Ok(())
-    }
-
-    pub fn mark_adventure_unjoinable(&mut self, team_id: TeamId) {
-        if self.set_adventure_joinable(team_id, false) {
-            self.dirty_ui = true;
         }
     }
 

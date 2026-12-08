@@ -416,7 +416,8 @@ impl App {
 
         // save world and backup
         if self.world.has_own_team() {
-            self.world.set_space_adventure_joinable(false)?;
+            self.world
+                .set_adventure_joinable(self.world.own_team_id, false);
             if self.world.dirty_network && self.network_handler.connected_peers_count > 0 {
                 let _ = self.network_handler.send_own_team(&self.world);
             }
