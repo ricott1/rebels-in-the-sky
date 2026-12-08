@@ -2414,14 +2414,10 @@ mod test {
             ControllableSpaceship, GameEntity, PlayerOutcome, ShipLoadout, SpaceAdventure,
             SpaceCallback,
         },
-        types::{
-            AppResult, PlanetId, ResourceMap, StorableResourceMap, SystemTimeTick, TeamId, Tick,
-        },
+        types::{AppResult, ResourceMap, StorableResourceMap, SystemTimeTick, TeamId, Tick},
         ui::{ui_key, PopupMessage},
     };
     use libp2p::PeerId;
-    use rand::SeedableRng;
-    use rand_chacha::ChaCha8Rng;
     use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
     #[test]
@@ -2554,32 +2550,19 @@ mod test {
         Ok(())
     }
 
-    fn add_peer_team(app: &mut App, around: PlanetId, joinable: bool) -> AppResult<TeamId> {
-        let team_id = app.world.generate_random_team(
-            &mut ChaCha8Rng::seed_from_u64(3),
-            around,
-            "Amarezza".into(),
-            "Ship".into(),
-        )?;
-        let team = app.world.teams.get_mut(&team_id).expect("team");
-        team.peer_id = Some(PeerId::random());
-        team.current_location = TeamLocation::OnSpaceAdventure { around, joinable };
-        Ok(team_id)
-    }
-
     #[test]
     fn test_joinable_adventures_are_open_ones_around_our_planet() -> AppResult<()> {
         let mut app = App::test_default()?;
         let planet_id = app.world.get_own_team()?.is_on_planet().expect("on planet");
-        let open = add_peer_team(&mut app, planet_id, true)?;
-        add_peer_team(&mut app, planet_id, false)?;
+        let open = app.world.add_peer_team(planet_id, true)?;
+        app.world.add_peer_team(planet_id, false)?;
         let elsewhere = *app
             .world
             .planets
             .keys()
             .find(|id| **id != planet_id)
             .expect("another planet");
-        add_peer_team(&mut app, elsewhere, true)?;
+        app.world.add_peer_team(elsewhere, true)?;
 
         let joinable: Vec<TeamId> = app
             .world
@@ -2604,9 +2587,9 @@ mod test {
     fn test_selecting_a_joinable_adventure_wraps_and_refreshes() -> AppResult<()> {
         let mut app = App::test_default()?;
         let planet_id = app.world.get_own_team()?.is_on_planet().expect("on planet");
-        let host = add_peer_team(&mut app, planet_id, true)?;
-        add_peer_team(&mut app, planet_id, true)?;
-        add_peer_team(&mut app, planet_id, true)?;
+        let host = app.world.add_peer_team(planet_id, true)?;
+        app.world.add_peer_team(planet_id, true)?;
+        app.world.add_peer_team(planet_id, true)?;
         UiCallback::PushSpaceAdventurePopup { selected: 0 }.call(&mut app)?;
 
         let press = |app: &mut App, key: KeyCode| {
@@ -2640,8 +2623,8 @@ mod test {
             .get_own_team_mut()?
             .add_resource(Resource::FUEL, 100)?;
         let planet_id = app.world.get_own_team()?.is_on_planet().expect("on planet");
-        let open = add_peer_team(&mut app, planet_id, true)?;
-        let closed = add_peer_team(&mut app, planet_id, false)?;
+        let open = app.world.add_peer_team(planet_id, true)?;
+        let closed = app.world.add_peer_team(planet_id, false)?;
 
         let (_, join) = app.world.prepare_join(open)?;
         assert_eq!(join.planet_id, planet_id);

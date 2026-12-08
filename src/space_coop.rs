@@ -221,7 +221,16 @@ impl App {
                     self.ui.set_state(UiState::SpaceAdventure);
                 }
                 GuestEvent::Rejected(reason) => {
-                    self.space_session = None;
+                    if let Some(SpaceSession::Guest(guest)) = self.space_session.take() {
+                        if matches!(
+                            reason,
+                            RejectReason::CantReachHost
+                                | RejectReason::Closed
+                                | RejectReason::NotRunning
+                        ) {
+                            self.world.mark_adventure_unjoinable(guest.host_team_id());
+                        }
+                    }
                     self.ui.push_popup(PopupMessage::error(format!(
                         "Could not join the space adventure: {}",
                         reason.message()
@@ -304,6 +313,30 @@ mod tests {
         let mut dismissed = guest_app(vec![game_result])?;
         dismissed.apply_guest_events(vec![GuestEvent::Rejected(RejectReason::Full)])?;
         assert!(has_message(&dismissed, "Game result"));
+        Ok(())
+    }
+
+    fn app_joining_open_host(reason: RejectReason) -> AppResult<App> {
+        let mut app = App::test_default()?;
+        let around = app.world.get_own_team()?.is_on_planet().expect("on planet");
+        let host_team_id = app.world.add_peer_team(around, true)?;
+        app.space_session = Some(SpaceSession::Guest(GuestSession::new(
+            1,
+            host_team_id,
+            ShipLoadout::test_default(),
+            Instant::now(),
+        )));
+        app.apply_guest_events(vec![GuestEvent::Rejected(reason)])?;
+        Ok(app)
+    }
+
+    #[test]
+    fn test_unreachable_host_is_no_longer_joinable() -> AppResult<()> {
+        let app = app_joining_open_host(RejectReason::CantReachHost)?;
+        assert!(app.world.joinable_adventures().is_empty());
+
+        let app = app_joining_open_host(RejectReason::Full)?;
+        assert_eq!(app.world.joinable_adventures().len(), 1);
         Ok(())
     }
 }

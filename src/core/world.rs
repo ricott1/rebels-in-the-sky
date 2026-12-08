@@ -107,7 +107,7 @@ pub struct World {
     pub past_tournaments: TournamentSummaryMap, // Holds summary of finished tournaments, persisted.
     #[serde(skip_serializing_if = "is_default")]
     #[serde(default)]
-    pub canceled_tournaments: HashSet<TournamentId>, // Cancelled here, so a peer's rebroadcast is ignored.
+    pub canceled_tournaments: HashMap<TournamentId, Tick>, // Cancelled here, so a peer's rebroadcast is ignored until it expires.
     #[serde(skip_serializing_if = "is_default")]
     #[serde(default)]
     pub network_store_data: NetworkStoreData,
@@ -1059,20 +1059,48 @@ impl World {
         }
     }
 
-    pub fn set_space_adventure_joinable(&mut self, joinable: bool) -> AppResult<()> {
-        let own_team = self.get_own_team_mut()?;
-        if let TeamLocation::OnSpaceAdventure {
-            around,
-            joinable: current,
-        } = own_team.current_location
+    fn set_adventure_joinable(&mut self, team_id: TeamId, joinable: bool) -> bool {
+        match self
+            .teams
+            .get_mut(&team_id)
+            .map(|t| &mut t.current_location)
         {
-            if current != joinable {
-                own_team.current_location = TeamLocation::OnSpaceAdventure { around, joinable };
-                self.dirty = true;
-                self.dirty_network = true;
+            Some(TeamLocation::OnSpaceAdventure {
+                joinable: current, ..
+            }) if *current != joinable => {
+                *current = joinable;
+                true
             }
+            _ => false,
+        }
+    }
+
+    pub fn set_space_adventure_joinable(&mut self, joinable: bool) -> AppResult<()> {
+        if self.set_adventure_joinable(self.own_team_id, joinable) {
+            self.dirty = true;
+            self.dirty_network = true;
         }
         Ok(())
+    }
+
+    pub fn mark_adventure_unjoinable(&mut self, team_id: TeamId) {
+        if self.set_adventure_joinable(team_id, false) {
+            self.dirty_ui = true;
+        }
+    }
+
+    #[cfg(test)]
+    pub fn add_peer_team(&mut self, around: PlanetId, joinable: bool) -> AppResult<TeamId> {
+        let team_id = self.generate_random_team(
+            &mut ChaCha8Rng::seed_from_u64(3),
+            around,
+            "Amarezza".into(),
+            "Ship".into(),
+        )?;
+        let team = self.teams.get_mut_or_err(&team_id)?;
+        team.peer_id = Some(PeerId::random());
+        team.current_location = TeamLocation::OnSpaceAdventure { around, joinable };
+        Ok(team_id)
     }
 
     pub fn joinable_adventures(&self) -> Vec<(TeamId, String)> {
@@ -2481,8 +2509,10 @@ impl World {
             self.tournaments
                 .values()
                 .filter(|t| t.is_canceled())
-                .map(|t| t.id),
+                .map(|t| (t.id, t.expires_at())),
         );
+        self.canceled_tournaments
+            .retain(|_, expires_at| *expires_at > current_tick);
         self.tournaments
             .retain(|_, t| !t.has_ended() && !t.is_canceled());
 
@@ -3788,8 +3818,8 @@ mod test {
             types::TeamLocation,
             utils::PLANET_DATA,
             world::{TickInterval, AU, EXPLORATION_DURATION},
-            RatedPlayers, DEFAULT_PLANET_ID, MAX_SKILL, MIN_PLAYERS_PER_GAME,
-            PORTAL_TRAVEL_DURATION, SPUGNA_DRUNKENNESS_ON_GETTING_DRUNK,
+            RatedPlayers, DAYS, DEFAULT_PLANET_ID, MAX_SKILL, MIN_PLAYERS_PER_GAME,
+            PORTAL_TRAVEL_DURATION, SECONDS, SPUGNA_DRUNKENNESS_ON_GETTING_DRUNK,
         },
         game_engine::{types::TeamInGame, Tournament, TournamentId},
         types::{HashMapWithResult, StorableResourceMap, SystemTimeTick, Tick},
@@ -4486,7 +4516,21 @@ mod test {
         app.world.tick_tournaments(Tick::now())?;
 
         assert!(!app.world.tournaments.contains_key(&tournament.id));
-        assert!(app.world.canceled_tournaments.contains(&tournament.id));
+        assert!(app.world.canceled_tournaments.contains_key(&tournament.id));
+        Ok(())
+    }
+
+    #[test]
+    fn test_expired_canceled_tournament_is_forgotten() -> AppResult<()> {
+        let mut app = App::test_default()?;
+        let tournament_id = TournamentId::from_u128(7);
+        app.world
+            .canceled_tournaments
+            .insert(tournament_id, Tick::now() - SECONDS);
+
+        app.world.tick_tournaments(Tick::now())?;
+
+        assert!(!app.world.canceled_tournaments.contains_key(&tournament_id));
         Ok(())
     }
 
@@ -4494,13 +4538,15 @@ mod test {
     fn test_to_store_keeps_canceled_tournaments() -> AppResult<()> {
         let mut app = App::test_default()?;
         let tournament_id = TournamentId::from_u128(7);
-        app.world.canceled_tournaments.insert(tournament_id);
+        app.world
+            .canceled_tournaments
+            .insert(tournament_id, Tick::now() + DAYS);
 
         assert!(app
             .world
             .to_store()?
             .canceled_tournaments
-            .contains(&tournament_id));
+            .contains_key(&tournament_id));
         Ok(())
     }
 }

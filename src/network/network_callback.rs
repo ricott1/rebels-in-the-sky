@@ -622,7 +622,8 @@ impl NetworkCallback {
             }
 
             // Every client simulates the games itself, so only the same version gets the same results.
-            if app.world.canceled_tournaments.contains(&tournament.id)
+            if app.world.canceled_tournaments.contains_key(&tournament.id)
+                || tournament.expires_at() <= Tick::now()
                 || tournament.app_version() != app_version()
             {
                 return Ok(None);
@@ -1414,7 +1415,9 @@ mod tests {
         assert!(app.world.tournaments.contains_key(&tournament.id));
 
         app.world.tournaments.remove(&tournament.id);
-        app.world.canceled_tournaments.insert(tournament.id);
+        app.world
+            .canceled_tournaments
+            .insert(tournament.id, tournament.expires_at());
 
         NetworkCallback::handle_tournament_topic(tournament.clone())(&mut app)?;
         assert!(!app.world.tournaments.contains_key(&tournament.id));

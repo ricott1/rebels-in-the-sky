@@ -211,6 +211,7 @@ pub struct Tournament {
 impl Tournament {
     const CONFIRMATION_STATE_DURATION: Tick = 6 * SECONDS;
     const SYNCING_STATE_DURATION: Tick = 3 * SECONDS;
+    const MAX_DURATION: Tick = DAYS;
     pub fn get_rng_seed(&self, value: u64) -> [u8; 32] {
         let mut seed = [0; 32];
         seed[0..16].copy_from_slice(self.id.as_bytes());
@@ -416,6 +417,10 @@ impl Tournament {
 
     pub fn has_started(&self, timestamp: Tick) -> bool {
         self.starting_at() <= timestamp
+    }
+
+    pub fn expires_at(&self) -> Tick {
+        self.starting_at() + Self::MAX_DURATION
     }
 
     pub fn has_ended(&self) -> bool {
