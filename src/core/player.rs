@@ -23,7 +23,7 @@ use itertools::Itertools;
 use libp2p::PeerId;
 use rand::{
     seq::{IndexedRandom, IteratorRandom, SliceRandom},
-    RngExt, SeedableRng,
+    Rng, RngExt, SeedableRng,
 };
 use rand_chacha::ChaCha8Rng;
 use rand_distr::{
@@ -561,13 +561,7 @@ impl<'de> Deserialize<'de> for Player {
 }
 
 impl Player {
-    pub fn randomize(mut self, rng: Option<&mut ChaCha8Rng>) -> Self {
-        let rng = if let Some(r) = rng {
-            r
-        } else {
-            &mut ChaCha8Rng::from_rng(&mut rand::rng())
-        };
-
+    pub fn randomize(mut self, rng: &mut impl Rng) -> Self {
         let mut build_base_level = self.build_data.base_level;
         let position = if let Some(pos) = self.build_data.position {
             pos
@@ -632,7 +626,7 @@ impl Player {
 
         self.previous_skills = self.current_skill_array();
 
-        self.set_initial_game_position_fitness(Some(rng));
+        self.set_initial_game_position_fitness(rng);
         self.previous_game_position_fitness = self.game_position_fitness;
         self.set_initial_opinions();
 
@@ -783,12 +777,7 @@ impl Player {
         self.opinions.modifier(opinion)
     }
 
-    fn set_initial_game_position_fitness(&mut self, rng: Option<&mut ChaCha8Rng>) {
-        let rng = if let Some(r) = rng {
-            r
-        } else {
-            &mut ChaCha8Rng::from_rng(&mut rand::rng())
-        };
+    fn set_initial_game_position_fitness(&mut self, rng: &mut impl Rng) {
         let positions_by_skill_fitness = (0..NUM_GAME_POSITIONS)
             .sorted_by(|&a, &b| {
                 self.position_skill_rating(b)
@@ -955,7 +944,7 @@ impl Player {
     /// There is a chance, growing with drunkenness, that the player gets fully drunk:
     /// in that case tiredness goes to max (the player is wasted), drunkenness resets
     /// and morale is unaffected (happy to get drunk ;) ). Returns whether the player got fully drunk.
-    pub fn drink(&mut self, rng: &mut ChaCha8Rng) -> bool {
+    pub fn drink(&mut self, rng: &mut impl Rng) -> bool {
         let amount = if self.special_trait == Some(Trait::Spugna) {
             // Spugna gets drunk 10 times as slow.
             SPUGNA_DRUNKENNESS_PER_DRINK
@@ -1518,7 +1507,7 @@ impl InfoStats {
     pub fn relative_age(&self) -> f32 {
         self.population.relative_age(self.age)
     }
-    pub fn randomize_for_position(&mut self, position: GamePosition, rng: &mut ChaCha8Rng) {
+    pub fn randomize_for_position(&mut self, position: GamePosition, rng: &mut impl Rng) {
         let p_data = PLAYER_DATA
             .get(&self.population)
             .unwrap_or_else(|| panic!("Player data should exist for {}", self.population));

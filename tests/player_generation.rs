@@ -40,7 +40,7 @@ fn dump_player_generation() -> AppResult<()> {
 
     let mut samples = Vec::with_capacity(NUM_PLAYERS);
     for _ in 0..NUM_PLAYERS {
-        let player = Player::default().randomize(Some(&mut rng));
+        let player = Player::default().randomize(&mut rng);
         samples.push(PlayerSample {
             population: format!("{}", player.info.population),
             relative_age: player.info.relative_age(),

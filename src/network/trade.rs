@@ -54,8 +54,7 @@ mod tests {
         ui::UiCallback,
     };
     use libp2p::PeerId;
-    use rand::{seq::IteratorRandom, SeedableRng};
-    use rand_chacha::ChaCha8Rng;
+    use rand::seq::IteratorRandom;
 
     #[test]
     fn test_local_trade_success() -> AppResult<()> {
@@ -99,7 +98,7 @@ mod tests {
             .teams
             .values()
             .filter(|team| team.id != own_team.id)
-            .choose(&mut ChaCha8Rng::from_rng(&mut rand::rng()))
+            .choose(&mut rand::rng())
             .expect("There should be one other team")
             .clone();
         target_team.current_location = own_team.current_location;
@@ -200,7 +199,7 @@ mod tests {
         let mut app = App::test_default()?;
 
         let world = &mut app.world;
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
 
         let home_planet_id = world.planets.keys().next().unwrap().clone();
 

@@ -12,8 +12,7 @@ use anyhow::anyhow;
 use libp2p::PeerId;
 use rand::prelude::Distribution;
 use rand::seq::IndexedRandom;
-use rand::{RngExt, SeedableRng};
-use rand_chacha::ChaCha8Rng;
+use rand::{Rng, RngExt};
 use rand_distr::weighted::WeightedIndex;
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
@@ -180,7 +179,7 @@ impl Planet {
         self.total_population() > 0
     }
 
-    pub fn random_population(&self, rng: &mut ChaCha8Rng) -> Option<Population> {
+    pub fn random_population(&self, rng: &mut impl Rng) -> Option<Population> {
         let weights = self
             .populations
             .iter()
@@ -208,7 +207,7 @@ impl Planet {
     }
 
     pub fn asteroid(name: String, filename: String, satellite_of: PlanetId) -> Self {
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         let revolution_period: usize = [120, 180, 360]
             .choose(rng)
             .copied()

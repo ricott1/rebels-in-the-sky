@@ -1,8 +1,7 @@
 use super::position::{GamePosition, GamePositionUtils};
 use crate::core::Player;
 use core::fmt;
-use rand::RngExt;
-use rand_chacha::ChaCha8Rng;
+use rand::{Rng, RngExt};
 use rand_distr::{Distribution, Normal};
 use serde::{Deserialize, Serialize};
 
@@ -80,7 +79,7 @@ pub trait GameSkill: fmt::Display + fmt::Debug {
         self.bound() as i16
     }
     fn bound(&self) -> f32;
-    fn normal_sample(&self, rng: &mut ChaCha8Rng) -> f32;
+    fn normal_sample(&self, rng: &mut impl Rng) -> f32;
 }
 
 impl GameSkill for Skill {
@@ -102,7 +101,7 @@ impl GameSkill for Skill {
         self.clamp(MIN_SKILL, MAX_SKILL)
     }
 
-    fn normal_sample(&self, rng: &mut ChaCha8Rng) -> Skill {
+    fn normal_sample(&self, rng: &mut impl Rng) -> Skill {
         Normal::new(NORMAL_AVG + self, NORMAL_STD)
             .unwrap()
             .sample(rng)
@@ -158,7 +157,7 @@ pub struct Athletics {
 }
 
 impl Athletics {
-    pub fn for_position(position: GamePosition, rng: &mut ChaCha8Rng, base_level: f32) -> Self {
+    pub fn for_position(position: GamePosition, rng: &mut impl Rng, base_level: f32) -> Self {
         let weights = position.weights();
         let level = base_level + rng.random_range(-LEVEL_RANGE..=LEVEL_RANGE);
         let quickness = (level + WEIGHT_MOD * weights[0]).normal_sample(rng);
@@ -189,7 +188,7 @@ pub struct Offense {
 }
 
 impl Offense {
-    pub fn for_position(position: GamePosition, rng: &mut ChaCha8Rng, base_level: f32) -> Self {
+    pub fn for_position(position: GamePosition, rng: &mut impl Rng, base_level: f32) -> Self {
         let weights = position.weights();
         let level = base_level + rng.random_range(-LEVEL_RANGE..=LEVEL_RANGE);
         let brawl = (level + WEIGHT_MOD * weights[4]).normal_sample(rng);
@@ -220,7 +219,7 @@ pub struct Defense {
 }
 
 impl Defense {
-    pub fn for_position(position: GamePosition, rng: &mut ChaCha8Rng, base_level: f32) -> Self {
+    pub fn for_position(position: GamePosition, rng: &mut impl Rng, base_level: f32) -> Self {
         let weights = position.weights();
         let level = base_level + rng.random_range(-LEVEL_RANGE..=LEVEL_RANGE);
         let steal = (level + WEIGHT_MOD * weights[8]).normal_sample(rng);
@@ -251,7 +250,7 @@ pub struct Technical {
 }
 
 impl Technical {
-    pub fn for_position(position: GamePosition, rng: &mut ChaCha8Rng, base_level: f32) -> Self {
+    pub fn for_position(position: GamePosition, rng: &mut impl Rng, base_level: f32) -> Self {
         let weights = position.weights();
         let level = base_level + rng.random_range(-LEVEL_RANGE..=LEVEL_RANGE);
         let passing = (level + WEIGHT_MOD * weights[12]).normal_sample(rng);
@@ -282,7 +281,7 @@ pub struct Mental {
 }
 
 impl Mental {
-    pub fn for_position(position: GamePosition, rng: &mut ChaCha8Rng, base_level: f32) -> Self {
+    pub fn for_position(position: GamePosition, rng: &mut impl Rng, base_level: f32) -> Self {
         let weights = position.weights();
         let level = base_level + rng.random_range(-LEVEL_RANGE..=LEVEL_RANGE);
         let vision = (level + WEIGHT_MOD * weights[16]).normal_sample(rng);

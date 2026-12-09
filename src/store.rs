@@ -418,11 +418,11 @@ mod tests {
         let deserialized_data = deserialize(&serialized_data)?;
         assert!(value == deserialized_data);
 
-        let mut team = Team::random(None);
+        let mut team = Team::random(&mut rand::rng());
 
         let mut players = PlayerMap::new();
         for _ in 0..MIN_PLAYERS_PER_GAME {
-            let player = Player::default().randomize(None);
+            let player = Player::default().randomize(&mut rand::rng());
             team.player_ids.push(player.id);
             players.insert(player.id, player);
         }

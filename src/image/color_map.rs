@@ -1,6 +1,6 @@
 use image::Rgb;
 use rand::seq::{IteratorRandom, SliceRandom};
-use rand_chacha::ChaCha8Rng;
+use rand::Rng;
 use serde;
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
@@ -62,7 +62,7 @@ impl ColorMap {
     pub fn random_color() -> Rgb<u8> {
         Rgb([rand::random(), rand::random(), rand::random()])
     }
-    pub fn random(rng: &mut ChaCha8Rng) -> Self {
+    pub fn random(rng: &mut impl Rng) -> Self {
         let mut color_presets = ColorPreset::iter().collect::<Vec<_>>();
         color_presets.shuffle(rng);
         Self {
@@ -140,7 +140,7 @@ impl ColorPreset {
         Self::Black
     }
 
-    pub fn random(rng: &mut ChaCha8Rng) -> Self {
+    pub fn random(rng: &mut impl Rng) -> Self {
         Self::iter()
             .choose_stable(rng)
             .expect("There should be at least a color")

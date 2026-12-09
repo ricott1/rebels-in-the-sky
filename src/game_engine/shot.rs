@@ -870,7 +870,7 @@ mod tests {
 
         let mut players = PlayerMap::new();
         for _ in 0..MAX_PLAYERS_PER_GAME {
-            let mut player = Player::default().randomize(None);
+            let mut player = Player::default().randomize(&mut rand::rng());
             player.offense.close_range = shoot_skill;
             player.offense.medium_range = shoot_skill;
             player.offense.long_range = shoot_skill;

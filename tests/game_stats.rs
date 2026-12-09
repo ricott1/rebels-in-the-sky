@@ -178,7 +178,7 @@ mod tests {
         for _ in 0..MAX_PLAYERS_PER_GAME {
             let mut player = Player::default()
                 .with_base_level(team_base_level)
-                .randomize(None);
+                .randomize(&mut rand::rng());
             if let Some(value) = with_fixed_stamina {
                 player.athletics.stamina = value;
             }
@@ -205,7 +205,7 @@ mod tests {
         for _ in 0..MAX_PLAYERS_PER_GAME {
             let mut home_player = Player::default()
                 .with_base_level(team_base_level)
-                .randomize(None);
+                .randomize(&mut rand::rng());
             let mut away_player = home_player.clone();
 
             if let Some(value) = with_fixed_stamina {

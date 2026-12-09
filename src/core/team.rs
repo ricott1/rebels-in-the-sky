@@ -8,8 +8,7 @@ use crate::{
 use anyhow::anyhow;
 use itertools::Itertools;
 use libp2p::PeerId;
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::min,
@@ -125,12 +124,7 @@ pub struct Team {
 }
 
 impl Team {
-    pub fn random(rng: Option<&mut ChaCha8Rng>) -> Self {
-        let rng = if let Some(r) = rng {
-            r
-        } else {
-            &mut ChaCha8Rng::from_rng(&mut rand::rng())
-        };
+    pub fn random(rng: &mut impl Rng) -> Self {
         let jersey = Jersey::random(rng);
         let ship_color = jersey.color;
         Self {

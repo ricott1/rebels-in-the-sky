@@ -10,8 +10,7 @@ use crate::{
         AppResult, HashMapWithResult, PlanetId, PlayerMap, SystemTimeTick, TeamId, TeamMap, Tick,
     },
 };
-use rand::{seq::IteratorRandom, SeedableRng};
-use rand_chacha::ChaCha8Rng;
+use rand::{seq::IteratorRandom, Rng};
 use rand_distr::{weighted::WeightedIndex, Distribution};
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
@@ -138,7 +137,7 @@ impl Display for Population {
 
 impl Population {
     pub fn random() -> Self {
-        let rng = &mut ChaCha8Rng::from_rng(&mut rand::rng());
+        let rng = &mut rand::rng();
         Self::iter()
             .choose(rng)
             .expect("There should be at lease one Population to choose from.")
@@ -220,7 +219,7 @@ impl Population {
         }
     }
 
-    pub fn random_skin_map(&self, rng: &mut ChaCha8Rng) -> SkinColorMap {
+    pub fn random_skin_map(&self, rng: &mut impl Rng) -> SkinColorMap {
         let weights = match self {
             Self::Human { region } => match *region {
                 Region::Italy => vec![
@@ -370,6 +369,8 @@ pub enum TeamLocation {
     },
     OnSpaceAdventure {
         around: PlanetId,
+        #[serde(default)]
+        joinable: bool,
     },
 }
 
@@ -400,7 +401,7 @@ pub enum Pronoun {
 }
 
 impl Pronoun {
-    pub fn random(rng: &mut ChaCha8Rng) -> Self {
+    pub fn random(rng: &mut impl Rng) -> Self {
         if let Ok(dist) = WeightedIndex::new([40, 40, 1]) {
             return Self::from_repr(dist.sample(rng) as u8).unwrap_or_default();
         }

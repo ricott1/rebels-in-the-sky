@@ -1,6 +1,5 @@
 use crate::image::color_map::ColorMap;
-use rand::RngExt;
-use rand_chacha::ChaCha8Rng;
+use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
 use strum::Display;
@@ -22,7 +21,7 @@ pub enum JerseyStyle {
 }
 
 impl JerseyStyle {
-    pub fn random(rng: &mut ChaCha8Rng) -> Self {
+    pub fn random(rng: &mut impl Rng) -> Self {
         match rng.random_range(0..=4) {
             0 => Self::Classic,
             1 => Self::Stripe,
@@ -45,7 +44,7 @@ pub struct Jersey {
 }
 
 impl Jersey {
-    pub fn random(rng: &mut ChaCha8Rng) -> Self {
+    pub fn random(rng: &mut impl Rng) -> Self {
         let color = ColorMap::random(rng);
         let style: JerseyStyle = JerseyStyle::random(rng);
         Self { color, style }
