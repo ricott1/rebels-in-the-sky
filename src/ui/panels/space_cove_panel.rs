@@ -277,7 +277,7 @@ impl SpaceCovePanel {
 
         // Blit each free pirate standing in the tavern, clustered and centered.
         const PIRATE_X_STEP: u32 = 20;
-        const PIRATE_BASELINES_Y: [u32; MAX_TAVERN_POPULATION as usize] = [66, 70, 67, 69, 66];
+        const PIRATE_BASELINES_Y: [u32; MAX_TAVERN_POPULATION as usize] = [66, 70, 67];
         let pirates = &pirate_frames[..pirate_frames.len().min(MAX_TAVERN_POPULATION as usize)];
         if !pirates.is_empty() {
             let group_width = PIRATE_X_STEP * (pirates.len() as u32 - 1) + PLAYER_IMAGE_WIDTH;

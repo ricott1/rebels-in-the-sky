@@ -26,7 +26,7 @@ const MAX_YEARLY_TOURNAMENTS: f32 = TAVERN_MEMORY_DAYS as f32 / 7.0;
 // Potential multiplier (relative to planet free pirates) with the
 // cove parameters at zero, and with every parameter maxxed.
 const MIN_POTENTIAL_MULTIPLIER: f32 = 0.5;
-const MAX_POTENTIAL_MULTIPLIER: f32 = 2.0;
+const MAX_POTENTIAL_MULTIPLIER: f32 = 1.25;
 
 /// Sigmoid-like curve from 0 to 1: flat at 0 below 10% of `max`,
 /// grows gently (smoothstep) up to 80% of `max`, then flat at 1.
