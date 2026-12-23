@@ -13,7 +13,7 @@ use super::utils::{is_default, PLANET_DATA};
 use crate::core::{
     AutonomousStrategy, GameResult, Honour, PlanetUpgradeTarget, PlayerOpinion,
     PlayerOpinionMapDescription, Population, Rated, RatedPlayers, ScoutReport, Skill, SpaceCove,
-    SpaceCoveUpgradeTarget, Tavern, TournamentRegistrationState, Upgrade, MIN_SKILL,
+    SpaceCoveUpgradeTarget, Tavern, TournamentRegistrationState, Upgrade, MIN_SKILL, TAVERN_MEMORY,
 };
 use crate::game_engine::game::{Game, GameSummary};
 use crate::game_engine::tactic::Tactic;
@@ -111,6 +111,19 @@ pub struct World {
     #[serde(skip_serializing_if = "is_default")]
     #[serde(default)]
     pub network_store_data: NetworkStoreData,
+}
+
+/// Number of tournaments that ended on `planet_id` within the tavern memory.
+fn tournaments_hosted_last_year(
+    past_tournaments: &TournamentSummaryMap,
+    planet_id: PlanetId,
+    current_tick: Tick,
+) -> usize {
+    let since = current_tick.saturating_sub(TAVERN_MEMORY);
+    past_tournaments
+        .values()
+        .filter(|t| t.planet_id == planet_id && t.ended_at.is_some_and(|end| end >= since))
+        .count()
 }
 
 impl World {
@@ -1908,7 +1921,7 @@ impl World {
             }
 
             self.tick_teams_reputation()?;
-            self.tick_space_coves()?;
+            self.tick_space_coves(current_tick)?;
 
             // Local teams hire free pirates just before refreshing team,
             // so own team has had already time to hire them.
@@ -2880,24 +2893,39 @@ impl World {
             self.populate_planet(rng, planet, None, extra_scouting)?;
         }
 
-        let cove_asteroids: Vec<Planet> = self
+        // Each cove asteroid with the potential multiplier of its tavern.
+        let cove_asteroids: Vec<(Planet, f32)> = self
             .teams
             .values()
             .filter(|team| team.peer_id.is_none())
-            .filter_map(|team| team.space_cove.as_ref())
-            .filter(|cove| cove.is_ready())
-            .filter_map(|cove| self.planets.get(&cove.planet_id).cloned())
+            .filter_map(|team| team.space_cove.as_ref().map(|cove| (team, cove)))
+            .filter(|(_, cove)| cove.is_ready())
+            .filter_map(|(team, cove)| {
+                let multiplier = cove.tavern.as_ref().map_or(1.0, |tavern| {
+                    tavern.pirate_potential_multiplier(
+                        team.reputation,
+                        tournaments_hosted_last_year(
+                            &self.past_tournaments,
+                            cove.planet_id,
+                            current_tick,
+                        ),
+                    )
+                });
+                self.planets
+                    .get(&cove.planet_id)
+                    .map(|asteroid| (asteroid.clone(), multiplier))
+            })
             .collect();
 
-        let max_extra_potential = self
-            .get_own_team()
-            .ok()
-            .map(|t| t.reputation / 5.0)
-            .unwrap_or_default();
-        let extra_potential = Some(0.25 + rng.random_range(0.0..max_extra_potential + 0.01));
         let extra_scouting = Some(6.0 + rng.random_range(0.0..8.0));
-        for asteroid in &cove_asteroids {
-            self.populate_planet(rng, asteroid, extra_potential, extra_scouting)?;
+        for (asteroid, multiplier) in &cove_asteroids {
+            self.populate_planet(rng, asteroid, None, extra_scouting)?;
+            for player in self.players.values_mut().filter(|p| {
+                p.team.is_none()
+                    && matches!(p.current_location, PlayerLocation::OnPlanet { planet_id } if planet_id == asteroid.id)
+            }) {
+                player.potential = (player.potential * multiplier).bound();
+            }
         }
 
         Ok(UiCallback::PushUiPopup {
@@ -3246,7 +3274,7 @@ impl World {
         Ok(())
     }
 
-    fn tick_space_coves(&mut self) -> AppResult<()> {
+    fn tick_space_coves(&mut self, current_tick: Tick) -> AppResult<()> {
         let rng = &mut rand::rng();
         for (_, team) in self.teams.iter_mut() {
             //TODO: once we remove local teams, we can remove this loop and only apply to own_team
@@ -3264,20 +3292,14 @@ impl World {
                 continue;
             }
 
-            let asteroid = self.planets.get_or_err(&cove.planet_id)?;
-            let parent_planet_populations = &self
-                .planets
-                .get_or_err(
-                    &asteroid
-                        .satellite_of
-                        .ok_or(anyhow!("Asteroid {} should have a parent.", asteroid.id))?,
-                )?
-                .populations;
-
-            let effective_rum = cove.consume_daily_rum();
+            cove.consume_daily_rum();
             if let Some(tavern) = cove.tavern.as_ref() {
-                let populations =
-                    tavern.refresh_populations(parent_planet_populations, effective_rum, rng);
+                let tournaments = tournaments_hosted_last_year(
+                    &self.past_tournaments,
+                    cove.planet_id,
+                    current_tick,
+                );
+                let populations = tavern.refresh_populations(team.reputation, tournaments, rng);
 
                 let asteroid = self.planets.get_mut_or_err(&cove.planet_id)?;
                 asteroid.populations = populations;
@@ -3712,6 +3734,11 @@ impl World {
     }
 
     pub fn to_store(&self) -> AppResult<World> {
+        let own_cove_planet_id = self
+            .get_own_team()
+            .ok()
+            .and_then(|team| team.space_cove.as_ref())
+            .map(|cove| cove.planet_id);
         // FIXME: this can be optimized by not cloning and filtering directly
         let mut w = World {
             app_version: self.app_version,
@@ -3731,7 +3758,11 @@ impl World {
             past_tournaments: self
                 .past_tournaments
                 .iter()
-                .filter(|(_, t)| t.participant_ids.contains(&self.own_team_id))
+                // Keep also tournaments hosted in the own cove, used by the tavern.
+                .filter(|(_, t)| {
+                    t.participant_ids.contains(&self.own_team_id)
+                        || own_cove_planet_id == Some(t.planet_id)
+                })
                 .map(|(id, t)| (*id, t.clone()))
                 .collect(),
             canceled_tournaments: self.canceled_tournaments.clone(),
