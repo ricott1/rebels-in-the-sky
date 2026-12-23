@@ -1,6 +1,6 @@
 [package]
 name = "rebels"
-version = "1.9.0"
+version = "1.9.1"
 edition = "2021"
 authors = ["Alessandro Ricottone <ricott2@gmail.com>"]
 license = "GPL-3.0-or-later"
