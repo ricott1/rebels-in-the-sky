@@ -723,14 +723,17 @@ impl SpaceCovePanel {
             add_rum_split[0],
         );
 
-        for (idx, amount) in [1_u32, 10].iter().enumerate() {
-            let amount = (*amount).min(available_rum);
-            let mut button = Button::new(format!("+{amount}"), UiCallback::AddRumToCove { amount })
+        for (idx, (label, amount)) in [("+10", 10_u32), ("Max", available_rum)]
+            .into_iter()
+            .enumerate()
+        {
+            let amount = amount.min(available_rum);
+            let mut button = Button::new(label, UiCallback::AddRumToCove { amount })
                 .hover_text(format!(
                     "Store {amount} rum in the tavern (you have {available_rum})."
                 ))
                 .block(default_block().border_style(UiStyle::OK));
-            if available_rum < amount {
+            if amount == 0 {
                 button.disable(Some("Not enough rum"));
             }
             frame.render_interactive_widget(button, add_rum_split[idx + 1]);
