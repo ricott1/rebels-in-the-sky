@@ -2298,6 +2298,10 @@ impl World {
             self.dirty_ui = true;
         }
 
+        if self.games.values().any(|game| game.has_ended()) {
+            self.update_own_team_honour(Honour::Defiant)?;
+        }
+
         // We wait an extra GAME_CLEANUP_TIME before removing the game from the games
         // collection so that we can leave it up for the UI to visualize.
         self.games.retain(|_, game| !game.has_ended());
@@ -3431,17 +3435,21 @@ impl World {
     }
 
     fn update_own_team_honours(&mut self) -> AppResult<()> {
-        let own_team = self
-            .teams
-            .get_mut(&self.own_team_id)
-            .ok_or_else(|| anyhow!("Team {:?} not found", self.own_team_id))?;
+        // Defiant goes through all past games, so it is only checked when a game finishes.
+        for honour in Honour::iter().filter(|honour| *honour != Honour::Defiant) {
+            self.update_own_team_honour(honour)?;
+        }
 
-        for honour in Honour::iter() {
-            if !own_team.honours.contains(&honour)
-                && honour.conditions_met(own_team, &self.past_games, &self.players, &self.planets)
-            {
-                own_team.honours.insert(honour);
-            }
+        Ok(())
+    }
+
+    fn update_own_team_honour(&mut self, honour: Honour) -> AppResult<()> {
+        let own_team = self.teams.get_mut_or_err(&self.own_team_id)?;
+
+        if !own_team.honours.contains(&honour)
+            && honour.conditions_met(own_team, &self.past_games, &self.players, &self.planets)
+        {
+            own_team.honours.insert(honour);
         }
 
         Ok(())
@@ -3809,11 +3817,15 @@ mod test {
             types::TeamLocation,
             utils::PLANET_DATA,
             world::{TickInterval, AU, EXPLORATION_DURATION},
-            RatedPlayers, DAYS, DEFAULT_PLANET_ID, MAX_SKILL, MIN_PLAYERS_PER_GAME,
-            PORTAL_TRAVEL_DURATION, SECONDS, SPUGNA_DRUNKENNESS_ON_GETTING_DRUNK,
+            Honour, RatedPlayers, DAYS, DEFAULT_PLANET_ID, MAX_SKILL, MIN_PLAYERS_PER_GAME,
+            POLOSIUS_TEAM_ID, PORTAL_TRAVEL_DURATION, SECONDS, SPUGNA_DRUNKENNESS_ON_GETTING_DRUNK,
         },
-        game_engine::{types::TeamInGame, Tournament, TournamentId},
-        types::{HashMapWithResult, StorableResourceMap, SystemTimeTick, Tick},
+        game_engine::{
+            game::{Game, GameSummary},
+            types::TeamInGame,
+            Tournament, TournamentId,
+        },
+        types::{GameId, HashMapWithResult, StorableResourceMap, SystemTimeTick, Tick},
         ui::UiCallback,
     };
     use itertools::Itertools;
@@ -4191,6 +4203,40 @@ mod test {
                     == STARTING_RUM - initial_rum + team_in_game.rum + rum_bonus
             );
         }
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_defiant_honour_is_checked_when_a_game_finishes() -> AppResult<()> {
+        let mut app = App::test_default()?;
+        let own_team_id = app.world.own_team_id;
+
+        let teams = app
+            .world
+            .teams
+            .keys()
+            .filter(|&id| *id != own_team_id)
+            .take(2)
+            .map(|id| TeamInGame::from_team_id(id, &app.world.teams, &app.world.players))
+            .collect::<AppResult<Vec<_>>>()?;
+        let mut game = Game::test(teams[0].clone(), teams[1].clone());
+        let mut victory = GameSummary::from_game(&game);
+        victory.home_team_id = own_team_id;
+        victory.away_team_id = POLOSIUS_TEAM_ID;
+        victory.winner = Some(own_team_id);
+        victory.is_network = true;
+        app.world.past_games.insert(GameId::new_v4(), victory);
+
+        app.world.update_own_team_honours()?;
+        assert!(!app.world.get_own_team()?.honours.contains(&Honour::Defiant));
+
+        while !game.has_ended() {
+            game.tick();
+        }
+        app.world.games.insert(game.id, game);
+        app.world.cleanup_games(Tick::now())?;
+        assert!(app.world.get_own_team()?.honours.contains(&Honour::Defiant));
 
         Ok(())
     }

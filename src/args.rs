@@ -104,6 +104,14 @@ impl AppArgs {
         }
     }
 
+    #[cfg(test)]
+    pub fn test_with_store_prefix(store_prefix: &str) -> Self {
+        Self {
+            store_prefix: Some(store_prefix.to_string()),
+            ..Self::test()
+        }
+    }
+
     pub fn app_mode(&self) -> AppMode {
         #[cfg(feature = "ssh")]
         if self.ssh_server {

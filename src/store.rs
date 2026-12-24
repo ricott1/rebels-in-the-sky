@@ -18,7 +18,8 @@ use include_dir::{include_dir, Dir};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
+    thread::JoinHandle,
 };
 
 pub static ASSETS_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/assets/");
@@ -40,9 +41,17 @@ fn save_to_json<T: Serialize>(filename: &str, data: &T) -> AppResult<()> {
         std::fs::create_dir_all(parent)?;
     }
 
-    std::fs::write(path, serialize(data)?)?;
+    write_atomically(&path, &serialize(data)?)
+}
 
-    Ok(())
+fn write_atomically(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    let tmp_path = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
+    let result = std::fs::write(&tmp_path, bytes).and_then(|_| std::fs::rename(&tmp_path, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp_path);
+    }
+
+    Ok(result?)
 }
 
 fn load_from_json<T: for<'a> Deserialize<'a> + Serialize>(filename: &str) -> AppResult<T> {
@@ -136,18 +145,45 @@ pub fn save_world(
     with_backup: bool,
     with_uncompressed: bool,
 ) -> AppResult<()> {
+    write_world(
+        &world.to_store()?,
+        store_prefix,
+        with_backup,
+        with_uncompressed,
+    )
+}
+
+/// Returns the size of the saved file once the thread is done.
+pub fn save_world_in_background(
+    world: &World,
+    store_prefix: &str,
+) -> AppResult<JoinHandle<AppResult<u64>>> {
     let data = world.to_store()?;
+    let store_prefix = store_prefix.to_string();
+
+    Ok(std::thread::spawn(move || {
+        write_world(&data, &store_prefix, false, false)?;
+        get_world_size(&store_prefix)
+    }))
+}
+
+fn write_world(
+    data: &World,
+    store_prefix: &str,
+    with_backup: bool,
+    with_uncompressed: bool,
+) -> AppResult<()> {
     let filename = prefixed_world_filename(store_prefix);
-    save_to_json(&filename, &data)?;
+    save_to_json(&filename, data)?;
     if with_backup {
         let backup_filename = format!("{filename}.back");
-        save_to_json(&backup_filename, &data)?;
+        save_to_json(&backup_filename, data)?;
     }
 
     if with_uncompressed {
         std::fs::write(
             store_path(&format!("{filename}.json"))?,
-            &serde_json::to_string_pretty(&data)?,
+            &serde_json::to_string_pretty(data)?,
         )?;
     }
 
@@ -401,6 +437,41 @@ mod tests {
         world.own_team_id = world.teams.keys().collect_vec()[0].clone();
         super::save_world(&world, store_prefix, false, false)?;
         let _ = super::load_world(store_prefix)?;
+        Ok(())
+    }
+
+    #[test]
+    fn test_save_world_in_background() -> AppResult<()> {
+        let store_prefix = "test_background";
+        let mut world = World::new(None);
+        world.initialize(true)?;
+        world.own_team_id = world.teams.keys().collect_vec()[0].clone();
+
+        let size = super::save_world_in_background(&world, store_prefix)?
+            .join()
+            .expect("Save thread should not panic")?;
+        assert_eq!(size, super::get_world_size(store_prefix)?);
+
+        let (loaded_world, _) = super::load_world(store_prefix)?;
+        assert_eq!(loaded_world.own_team_id, world.own_team_id);
+
+        std::fs::remove_file(super::store_path("test_background_world.json.gz")?)?;
+        Ok(())
+    }
+
+    #[test]
+    fn test_write_atomically() -> AppResult<()> {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir)?;
+        let path = dir.join("save.json.gz");
+
+        super::write_atomically(&path, b"old")?;
+        super::write_atomically(&path, b"new")?;
+
+        assert_eq!(std::fs::read(&path)?, b"new");
+        assert_eq!(std::fs::read_dir(&dir)?.count(), 1);
+
+        std::fs::remove_dir_all(dir)?;
         Ok(())
     }
 

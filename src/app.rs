@@ -6,7 +6,7 @@ use crate::network::handler::NetworkHandler;
 use crate::{
     core::*,
     crossterm_event_handler,
-    store::{get_world_size, load_world, reset_store, save_world},
+    store::{get_world_size, load_world, reset_store, save_world, save_world_in_background},
     tick_event_handler,
     tui::{TerminalEvent, Tui, WriterProxy},
     types::{AppResult, SystemTimeTick, Tick},
@@ -18,6 +18,7 @@ use libp2p::identity::Keypair;
 use libp2p::swarm::SwarmEvent;
 use ratatui::crossterm;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -52,6 +53,7 @@ pub struct App {
     pub audio_player: Option<MusicPlayer>,
     pub network_handler: NetworkHandler,
     pub space_session: Option<crate::space_adventure::session::SpaceSession>,
+    pending_save: Option<JoinHandle<AppResult<u64>>>,
     cancellation_token: CancellationToken,
 }
 
@@ -216,6 +218,7 @@ impl App {
             audio_player,
             network_handler,
             space_session: None,
+            pending_save: None,
             cancellation_token: CancellationToken::new(),
         })
     }
@@ -413,6 +416,7 @@ impl App {
     /// Set running to false to quit the application.
     pub fn quit(&mut self) -> AppResult<()> {
         self.state = AppState::Quitting;
+        self.finish_pending_save();
 
         // save world and backup
         if self.world.has_own_team() {
@@ -430,6 +434,26 @@ impl App {
         }
 
         Ok(())
+    }
+
+    fn finish_pending_save(&mut self) {
+        let Some(save) = self.pending_save.take() else {
+            return;
+        };
+
+        match save.join() {
+            Ok(Ok(size)) => {
+                self.world.serialized_size = size;
+                self.ui.push_log_event(
+                    Tick::now(),
+                    None,
+                    format!("World saved ({} KB)", size / 1024),
+                    log::Level::Info,
+                );
+            }
+            Ok(Err(e)) => log::error!("Failed to save world: {e}"),
+            Err(_) => log::error!("Failed to save world: save thread panicked"),
+        }
     }
 
     async fn draw<W>(&mut self, tui: &mut Tui<W>)
@@ -531,20 +555,20 @@ impl App {
             return;
         }
 
-        if self.world.dirty {
-            self.world.dirty = false;
-            if let Err(e) = save_world(&self.world, self.args.store_prefix(), false, false) {
-                log::error!("Failed to save world: {e}");
-            }
-            self.world.serialized_size =
-                get_world_size(self.args.store_prefix()).expect("Failed to get world size");
+        if self
+            .pending_save
+            .as_ref()
+            .is_some_and(|save| save.is_finished())
+        {
+            self.finish_pending_save();
+        }
 
-            self.ui.push_log_event(
-                Tick::now(),
-                None,
-                format!("World saved ({} KB)", self.world.serialized_size / 1024),
-                log::Level::Info,
-            );
+        if self.world.dirty && self.pending_save.is_none() {
+            self.world.dirty = false;
+            match save_world_in_background(&self.world, self.args.store_prefix()) {
+                Ok(save) => self.pending_save = Some(save),
+                Err(e) => log::error!("Failed to save world: {e}"),
+            }
         }
 
         // Send own team to peers if dirty
@@ -713,6 +737,80 @@ impl App {
 impl Drop for App {
     fn drop(&mut self) {
         self.cancellation_token.cancel();
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::App;
+    use crate::{
+        args::AppArgs,
+        store::store_path,
+        types::{AppResult, SystemTimeTick, Tick},
+    };
+    use std::{
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc, Arc,
+        },
+        thread,
+        time::Duration,
+    };
+
+    fn app_with_store_prefix(store_prefix: &str) -> AppResult<App> {
+        let mut app = App::test_default()?;
+        app.args = AppArgs::test_with_store_prefix(store_prefix);
+        Ok(app)
+    }
+
+    #[test]
+    fn test_only_one_save_at_a_time() -> AppResult<()> {
+        let mut app = app_with_store_prefix("test_pending_save")?;
+        let (finish_save, wait_for_finish) = mpsc::channel::<()>();
+        app.pending_save = Some(thread::spawn(move || {
+            wait_for_finish.recv()?;
+            Ok(42)
+        }));
+
+        app.world.dirty = true;
+        app.handle_world_slow_tick_events(Tick::now());
+        assert!(app.world.dirty);
+
+        finish_save.send(())?;
+        while !app.pending_save.as_ref().unwrap().is_finished() {
+            thread::sleep(Duration::from_millis(1));
+        }
+
+        app.handle_world_slow_tick_events(Tick::now());
+        assert_eq!(app.world.serialized_size, 42);
+        assert!(!app.world.dirty);
+        assert!(app.pending_save.is_some());
+
+        app.finish_pending_save();
+        assert!(app.pending_save.is_none());
+        assert_ne!(app.world.serialized_size, 42);
+
+        std::fs::remove_file(store_path("test_pending_save_world.json.gz")?)?;
+        Ok(())
+    }
+
+    #[test]
+    fn test_quit_waits_for_pending_save() -> AppResult<()> {
+        let mut app = app_with_store_prefix("test_quit_save")?;
+        let saved = Arc::new(AtomicBool::new(false));
+        let thread_saved = saved.clone();
+        app.pending_save = Some(thread::spawn(move || {
+            thread::sleep(Duration::from_millis(100));
+            thread_saved.store(true, Ordering::SeqCst);
+            Ok(0)
+        }));
+
+        app.quit()?;
+        assert!(saved.load(Ordering::SeqCst));
+
+        std::fs::remove_file(store_path("test_quit_save_world.json.gz")?)?;
+        std::fs::remove_file(store_path("test_quit_save_world.back.json.gz")?)?;
+        Ok(())
     }
 }
 

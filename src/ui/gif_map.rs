@@ -15,12 +15,14 @@ use crate::{
         },
     },
     types::{AppResult, HashMapWithResult, PlanetId, PlayerId},
-    ui::traits::{GifLines, ImageLines, PrintableGif},
+    ui::{
+        traits::{GifLines, ImageLines, PrintableGif},
+        utils::img_to_lines,
+    },
 };
 use anyhow::anyhow;
 use image::{imageops::resize, GenericImageView, Rgba, RgbaImage};
 use imageproc::geometric_transformations::{rotate_about_center, Interpolation};
-use itertools::Itertools;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -119,6 +121,134 @@ impl ImageResizeInGalaxyGif {
     }
 }
 
+#[derive(Debug)]
+struct ZoomOutSatellite {
+    images: Gif,
+    axis: (f32, f32),
+    rotation_period: usize,
+    revolution_period: usize,
+}
+
+impl ZoomOutSatellite {
+    fn new(satellite: &Planet) -> AppResult<Self> {
+        let gif = if satellite.planet_type == PlanetType::Asteroid {
+            let mut img = open_image(format!("asteroids/{}.png", satellite.filename).as_str())?;
+            img.apply_color_map(AsteroidColorMap::Base.color_map());
+            vec![img]
+        } else {
+            open_gif(format!("planets/{}_zoomout.gif", satellite.filename))?
+        };
+
+        let size = ImageResizeInGalaxyGif::ZoomOutSatellite {
+            planet_type: satellite.planet_type,
+        }
+        .size();
+
+        let images = gif
+            .iter()
+            .map(|img| {
+                //We resize twice to try to get nicer looking results
+                let r = resize(
+                    img,
+                    2 * size,
+                    2 * size,
+                    image::imageops::FilterType::Triangle,
+                );
+                resize(&r, size, size, image::imageops::FilterType::Nearest)
+            })
+            .collect();
+
+        Ok(Self {
+            images,
+            axis: satellite.axis,
+            rotation_period: satellite.rotation_period,
+            revolution_period: satellite.revolution_period,
+        })
+    }
+}
+
+#[derive(Debug)]
+struct PlanetZoomOut {
+    galaxy: Option<Gif>,
+    center_images: Gif,
+    rotation_period: usize,
+    satellites: Vec<ZoomOutSatellite>,
+    is_star: bool,
+}
+
+impl PlanetZoomOut {
+    fn new(planet: &Planet, world: &World) -> AppResult<Self> {
+        // The black hole has the galaxy gif as background.
+        let galaxy = if planet.satellite_of.is_none() {
+            Some(open_gif("planets/galaxy.gif".to_string())?)
+        } else {
+            None
+        };
+
+        let satellites = planet
+            .satellites
+            .iter()
+            .map(|id| ZoomOutSatellite::new(world.planets.get_or_err(id)?))
+            .collect::<AppResult<Vec<_>>>()?;
+
+        Ok(Self {
+            galaxy,
+            center_images: open_gif(format!("planets/{}_zoomout.gif", planet.filename))?,
+            rotation_period: planet.rotation_period,
+            satellites,
+            is_star: planet.planet_type == PlanetType::Sol,
+        })
+    }
+
+    fn frame(&self, tick: usize) -> AppResult<RgbaImage> {
+        let tick = tick % FRAMES_PER_REVOLUTION;
+        let mut base = if let Some(galaxy) = &self.galaxy {
+            let img = &galaxy[tick % galaxy.len()];
+            let mut base = RgbaImage::new(MAX_GIF_WIDTH, MAX_GIF_HEIGHT);
+            base.copy_non_trasparent_from(
+                img,
+                (MAX_GIF_WIDTH - img.width()) / 2,
+                (MAX_GIF_HEIGHT - img.height()) / 2,
+            )?;
+            base
+        } else {
+            UNIVERSE_BACKGROUND.clone()
+        };
+
+        let center_img =
+            &self.center_images[(tick / self.rotation_period) % self.center_images.len()];
+        let x = (base.width() - center_img.width()) / 2;
+        let y = (base.height() - center_img.height()) / 2;
+        base.copy_non_trasparent_from(center_img, x, y)?;
+
+        // Satellites move along an ellipse, evenly spaced at the start.
+        for (idx, satellite) in self.satellites.iter().enumerate() {
+            let theta_0 = idx as f32 * 2.0 * std::f32::consts::PI / self.satellites.len() as f32;
+            let theta = theta_0
+                + (tick as f32 * 2.0 * std::f32::consts::PI) / satellite.revolution_period as f32;
+
+            let (mut x, mut y) = ellipse_coords(satellite.axis, theta);
+            x += base.width() as f32 / 2.0;
+            y += base.height() as f32 / 2.0;
+
+            let img =
+                &satellite.images[(tick / satellite.rotation_period) % satellite.images.len()];
+            base.copy_non_trasparent_from(img, x.round() as u32, y.round() as u32)?;
+        }
+
+        let x = base.width().saturating_sub(MAX_GIF_WIDTH) / 2;
+        let y = base.height().saturating_sub(MAX_GIF_HEIGHT) / 2;
+        let mut img = base.view(x, y, MAX_GIF_WIDTH, MAX_GIF_HEIGHT).to_image();
+
+        // Stars emit light!
+        if self.is_star {
+            img.apply_light_mask(&LightMaskStyle::star_zoom_out());
+        }
+
+        Ok(img)
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct GifMap {
     players_lines: HashMap<PlayerId, (u64, GifLines)>,
@@ -129,7 +259,8 @@ pub struct GifMap {
     travelling_spaceship_lines: HashMap<SpaceshipImageId, GifLines>,
     exploring_spaceship_lines: HashMap<SpaceshipImageId, GifLines>,
     planets_zoom_in_lines: HashMap<PlanetId, GifLines>,
-    planets_zoom_out_lines: HashMap<PlanetId, (u64, GifLines)>,
+    planets_zoom_out: HashMap<PlanetId, (u64, PlanetZoomOut)>,
+    asteroids_zoom_out_lines: HashMap<PlanetId, ImageLines>,
 }
 
 impl GifMap {
@@ -255,119 +386,15 @@ impl GifMap {
         Ok(vec![img] as Gif)
     }
 
-    fn planet_zoom_out(planet: &Planet, world: &World) -> AppResult<Gif> {
-        // Background images. The black hole has the galaxy gif as base image.
-        let base_images = if planet.satellite_of.is_none() {
-            let galaxy_gif = open_gif("planets/galaxy.gif".to_string())?;
-            let mut base_gif = vec![];
-            for frame in galaxy_gif.iter() {
-                let mut frame_base = RgbaImage::new(MAX_GIF_WIDTH, MAX_GIF_HEIGHT);
-                frame_base.copy_non_trasparent_from(
-                    frame,
-                    (MAX_GIF_WIDTH - frame.width()) / 2,
-                    (MAX_GIF_HEIGHT - frame.height()) / 2,
-                )?;
-                base_gif.push(frame_base);
-            }
-            base_gif
-        } else {
-            vec![UNIVERSE_BACKGROUND.clone()]
-        };
-
-        let mut center_images = open_gif(format!("planets/{}_zoomout.gif", planet.filename))?;
-
-        let satellites_images = planet
-            .satellites
-            .iter()
-            .map(|satellite_id| {
-                let satellite = world.planets.get_or_err(satellite_id)?;
-
-                let gif = if satellite.planet_type == PlanetType::Asteroid {
-                    let mut img =
-                        open_image(format!("asteroids/{}.png", satellite.filename).as_str())?;
-                    let color_map = AsteroidColorMap::Base.color_map();
-                    img.apply_color_map(color_map);
-                    vec![img] as Gif
-                } else {
-                    open_gif(format!("planets/{}_zoomout.gif", satellite.filename))?
-                };
-
-                let size = ImageResizeInGalaxyGif::ZoomOutSatellite {
-                    planet_type: satellite.planet_type,
-                }
-                .size();
-
-                let g = gif
-                    .iter()
-                    .map(|img| {
-                        //We resize twice to try to get nicer looking results
-                        let r = resize(
-                            img,
-                            2 * size,
-                            2 * size,
-                            image::imageops::FilterType::Triangle,
-                        );
-                        resize(&r, size, size, image::imageops::FilterType::Nearest)
-                    })
-                    .collect_vec();
-                Ok(g)
-            })
-            .collect::<AppResult<Vec<Gif>>>()?;
-
-        let mut frames = vec![];
-
-        let center_img_len = center_images.len();
-
-        for tick in 0..FRAMES_PER_REVOLUTION {
-            let mut base = base_images[tick % base_images.len()].clone();
-            let center_img = &mut center_images[(tick / planet.rotation_period) % center_img_len];
-
-            // Blit star on base
-            let x = (base.width() - center_img.width()) / 2;
-            let y = (base.height() - center_img.height()) / 2;
-            base.copy_non_trasparent_from(center_img, x, y)?;
-
-            // Blit satellite images on base
-            for (idx, satellite_id) in planet.satellites.iter().enumerate() {
-                let satellite = world.planets.get_or_err(satellite_id)?;
-                // Satellite img moves along an ellipse
-                // Can divide safely because if we enter the loop => planet.satellites.len() > 0.
-                let theta_0 =
-                    idx as f32 * 2.0 * std::f32::consts::PI / planet.satellites.len() as f32;
-
-                let theta = theta_0
-                    + (tick as f32 * 2.0 * std::f32::consts::PI)
-                        / satellite.revolution_period as f32;
-
-                let (mut x_planet, mut y_planet) = ellipse_coords(satellite.axis, theta);
-                x_planet += base.width() as f32 / 2.0;
-                y_planet += base.height() as f32 / 2.0;
-
-                let satellites_images_len = satellites_images[idx].len();
-                let satellite_img = &satellites_images[idx]
-                    [(tick / satellite.rotation_period) % satellites_images_len];
-
-                base.copy_non_trasparent_from(
-                    satellite_img,
-                    x_planet.round() as u32,
-                    y_planet.round() as u32,
-                )?;
-            }
-
-            // take subimage around center of base
-            let x = base.width().saturating_sub(MAX_GIF_WIDTH) / 2;
-            let y = base.height().saturating_sub(MAX_GIF_HEIGHT) / 2;
-            let mut img = base.view(x, y, MAX_GIF_WIDTH, MAX_GIF_HEIGHT).to_image();
-
-            // Stars emit light!
-            if planet.planet_type == PlanetType::Sol {
-                img.apply_light_mask(&LightMaskStyle::star_zoom_out());
-            }
-
-            frames.push(img);
+    fn asteroid_zoom_out_lines(&mut self, asteroid: &Planet) -> AppResult<ImageLines> {
+        if let Some(lines) = self.asteroids_zoom_out_lines.get(&asteroid.id) {
+            return Ok(lines.clone());
         }
 
-        Ok(frames)
+        let lines = img_to_lines(&Self::asteroid_zoom_out(&asteroid.filename)?[0]);
+        self.asteroids_zoom_out_lines
+            .insert(asteroid.id, lines.clone());
+        Ok(lines)
     }
 
     pub fn planet_zoom_out_frame_lines(
@@ -376,22 +403,21 @@ impl GifMap {
         tick: usize,
         world: &World,
     ) -> AppResult<ImageLines> {
-        if let Some((version, lines)) = self.planets_zoom_out_lines.get(&planet.id) {
+        if planet.planet_type == PlanetType::Asteroid {
+            return self.asteroid_zoom_out_lines(planet);
+        }
+
+        if let Some((version, zoom_out)) = self.planets_zoom_out.get(&planet.id) {
             if planet.version == *version {
-                return Ok(lines[tick % lines.len()].clone());
+                return Ok(img_to_lines(&zoom_out.frame(tick)?));
             }
         }
 
-        let gif = if planet.planet_type == PlanetType::Asteroid {
-            Self::asteroid_zoom_out(&planet.filename)?
-        } else {
-            Self::planet_zoom_out(planet, world)?
-        };
-        let lines = gif.to_lines();
-        let frame = lines[tick % lines.len()].clone();
-        self.planets_zoom_out_lines
-            .insert(planet.id, (planet.version, lines));
-        Ok(frame)
+        let zoom_out = PlanetZoomOut::new(planet, world)?;
+        let lines = img_to_lines(&zoom_out.frame(tick)?);
+        self.planets_zoom_out
+            .insert(planet.id, (planet.version, zoom_out));
+        Ok(lines)
     }
 
     pub fn on_planet_spaceship_lines(
@@ -581,5 +607,28 @@ impl GifMap {
         self.exploring_spaceship_lines
             .insert(spacehip_image_id, lines);
         Ok(frame)
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::{GifMap, FRAMES_PER_REVOLUTION, MAX_GIF_HEIGHT, MAX_GIF_WIDTH};
+    use crate::{app::App, core::SOL_ID, types::AppResult};
+
+    #[test]
+    fn test_planet_zoom_out_animation() -> AppResult<()> {
+        let app = App::test_default()?;
+        let sol = &app.world.planets[&*SOL_ID];
+        let mut gif_map = GifMap::new();
+
+        let first = gif_map.planet_zoom_out_frame_lines(sol, 0, &app.world)?;
+        let later = gif_map.planet_zoom_out_frame_lines(sol, 90, &app.world)?;
+        let looped = gif_map.planet_zoom_out_frame_lines(sol, FRAMES_PER_REVOLUTION, &app.world)?;
+
+        assert_eq!(first.len(), MAX_GIF_HEIGHT as usize / 2);
+        assert_eq!(first[0].spans.len(), MAX_GIF_WIDTH as usize);
+        assert_ne!(first, later);
+        assert_eq!(first, looped);
+        Ok(())
     }
 }
